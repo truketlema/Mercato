@@ -22,6 +22,38 @@ export interface INotificationService {
   ): NotificationEmailRecord[];
 }
 
+interface NotificationRow {
+  id: string;
+  message_id: string;
+  order_id: string | null;
+  order_number: string | null;
+  recipient_email: string;
+  recipient_name: string;
+  sender_email: string;
+  subject: string;
+  event_type: NotificationEmailRecord['eventType'];
+  body_text: string;
+  is_read: number;
+  created_at: string;
+}
+
+function mapNotification(row: NotificationRow): NotificationEmailRecord {
+  return {
+    id: row.id,
+    messageId: row.message_id,
+    orderId: row.order_id,
+    orderNumber: row.order_number,
+    recipientEmail: row.recipient_email,
+    recipientName: row.recipient_name,
+    senderEmail: row.sender_email,
+    subject: row.subject,
+    eventType: row.event_type,
+    bodyText: row.body_text,
+    isRead: Boolean(row.is_read),
+    createdAt: row.created_at,
+  };
+}
+
 export class NotificationService implements INotificationService {
   readonly router: Router;
 
