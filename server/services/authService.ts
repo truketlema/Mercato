@@ -69,6 +69,29 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (expectedBuf.length !== SCRYPT_KEY_LENGTH) return false;
+    const derivedBuf = crypto.scryptSync(password, salt, SCRYPT_KEY_LENGTH);
+    if (derivedBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(derivedBuf, expectedBuf);
+  } catch {
+    return false;
+  }
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -240,6 +263,92 @@ export class AuthService implements IAuthService {
     res.status(201).json({ user: outcome.user });
   }
 
+  private handleLogin(req: Request, res: Response): void {
+    const body = (req.body ?? {}) as Partial<AuthCredentialsInput>;
+    const email = normalizeEmail(readStringField(body.email));
+    const password = readStringField(body.password);
+
+    if (!email || !password) {
+      res.status(400).json({
+        error: localizedError(
+          req,
+          'Email and password are required.',
+          'ኢሜይል እና የይለፍ ቃል ያስፈልጋሉ።',
+        ),
+      });
+      return;
+    }
+
+    const row = this.db.get<UserRow>(
+      'SELECT id, email, full_name, password_hash, role, created_at FROM users WHERE email = ? LIMIT 1',
+      [email],
+    );
+
+    if (row) {
+      if (!verifyPassword(password, row.password_hash)) {
+        res.status(401).json({
+          error: localizedError(
+            req,
+            'Invalid email or password.',
+            'ኢሜይል ወይም የይለፍ ቃል ልክ አይደለም።',
+          ),
+        });
+        return;
+      }
+
+      res.json({ user: toUserRecord(row) });
+      return;
+    }
+
+    const configuredPasscode = getConfiguredAdminPasscode();
+    if (
+      configuredPasscode &&
+      email === DEFAULT_ADMIN_EMAIL &&
+      timingSafeStringEqual(password, configuredPasscode)
+    ) {
+      const passwordHash = hashPassword(password);
+      const userId = `user-${crypto.randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      const adminUser = this.db.runTransaction<UserRecord | null>((tx) => {
+        const existingAdmin = tx.queryOne<{ id: string }>(
+          "SELECT id FROM users WHERE role = 'admin' LIMIT 1",
+        );
+        if (existingAdmin) {
+          return { commit: false, result: null };
+        }
+        tx.exec(
+          `INSERT INTO users (id, email, full_name, password_hash, role, created_at)
+           VALUES (?, ?, ?, ?, 'admin', ?)`,
+          [userId, DEFAULT_ADMIN_EMAIL, 'Administrator', passwordHash, createdAt],
+        );
+        return {
+          commit: true,
+          result: {
+            id: userId,
+            email: DEFAULT_ADMIN_EMAIL,
+            fullName: 'Administrator',
+            role: 'admin',
+            createdAt,
+          },
+        };
+      });
+
+      if (adminUser) {
+        res.json({ user: adminUser });
+        return;
+      }
+    }
+
+    res.status(401).json({
+      error: localizedError(
+        req,
+        'Invalid email or password.',
+        'ኢሜይል ወይም የይለፍ ቃል ልክ አይደለም።',
+      ),
+    });
+  }
+
   private registerRoutes(): void {
     const notImplemented = (req: Request, res: Response): void => {
       res.status(501).json({
@@ -260,7 +369,9 @@ export class AuthService implements IAuthService {
     this.router.post('/register', (req: Request, res: Response) => {
       this.handleRegistration(req, res, false);
     });
-    this.router.post('/login', notImplemented);
+    this.router.post('/login', (req: Request, res: Response) => {
+      this.handleLogin(req, res);
+    });
     this.router.get('/me', this.requireAuth, notImplemented);
   }
 
