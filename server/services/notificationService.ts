@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { SqliteStore } from '../db';
 import { NotificationEmailRecord } from '../types';
@@ -58,8 +59,8 @@ export class NotificationService implements INotificationService {
   readonly router: Router;
 
   constructor(
-    _db: SqliteStore,
-    _auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
+    private readonly db: SqliteStore,
+    private readonly auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
   ) {
     this.router = Router();
     this.router.use((_req, res) => {
@@ -68,19 +69,43 @@ export class NotificationService implements INotificationService {
   }
 
   sendOrderEmail(input: SendOrderEmailInput): NotificationEmailRecord {
+    const id = `notif-${crypto.randomUUID().slice(0, 10)}`;
+    const messageId = `<${input.orderNumber.toLowerCase()}-${Date.now().toString(36)}@notifications.mercato.local>`;
+    const createdAt = new Date().toISOString();
+    const normalizedRecipient = input.recipientEmail.trim().toLowerCase();
+
+    this.db.run(
+      `INSERT INTO notifications (
+        id, message_id, order_id, order_number, recipient_email,
+        recipient_name, sender_email, subject, event_type, body_text, is_read, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'orders@mercato.local', ?, ?, ?, 0, ?)`,
+      [
+        id,
+        messageId,
+        input.orderId,
+        input.orderNumber,
+        normalizedRecipient,
+        input.recipientName,
+        input.subject,
+        input.eventType,
+        input.bodyText,
+        createdAt,
+      ],
+    );
+
     return {
-      id: 'stub',
-      messageId: 'stub',
+      id,
+      messageId,
       orderId: input.orderId,
       orderNumber: input.orderNumber,
-      recipientEmail: input.recipientEmail,
+      recipientEmail: normalizedRecipient,
       recipientName: input.recipientName,
-      senderEmail: 'noreply@mercato.local',
+      senderEmail: 'orders@mercato.local',
       subject: input.subject,
       eventType: input.eventType,
       bodyText: input.bodyText,
       isRead: false,
-      createdAt: new Date().toISOString(),
+      createdAt,
     };
   }
 
