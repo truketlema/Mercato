@@ -109,7 +109,23 @@ export class NotificationService implements INotificationService {
     };
   }
 
-  listEmailsForRecipient(): NotificationEmailRecord[] {
-    return [];
+  listEmailsForRecipient(
+    recipientEmail: string,
+    filters: { eventType?: string; search?: string } = {},
+  ): NotificationEmailRecord[] {
+    const clauses: string[] = ['LOWER(recipient_email) = LOWER(?)'];
+    const params: string[] = [recipientEmail.trim()];
+
+    if (filters.eventType && filters.eventType !== 'ALL') {
+      clauses.push('event_type = ?');
+      params.push(filters.eventType);
+    }
+
+    const whereSql = `WHERE ${clauses.join(' AND ')}`;
+    const rows = this.db.all<NotificationRow>(
+      `SELECT * FROM notifications ${whereSql} ORDER BY created_at DESC LIMIT 150`,
+      params,
+    );
+    return rows.map(mapNotification);
   }
 }
