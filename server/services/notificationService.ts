@@ -120,6 +120,11 @@ export class NotificationService implements INotificationService {
       clauses.push('event_type = ?');
       params.push(filters.eventType);
     }
+    if (filters.search && filters.search.trim()) {
+      const q = `%${filters.search.trim().toLowerCase()}%`;
+      clauses.push("(LOWER(subject) LIKE ? OR LOWER(COALESCE(order_number, '')) LIKE ?)");
+      params.push(q, q);
+    }
 
     const whereSql = `WHERE ${clauses.join(' AND ')}`;
     const rows = this.db.all<NotificationRow>(
