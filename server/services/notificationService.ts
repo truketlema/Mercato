@@ -1,8 +1,8 @@
 import crypto from 'crypto';
-import { Router } from 'express';
+import { Response, Router } from 'express';
 import { SqliteStore } from '../db';
 import { NotificationEmailRecord } from '../types';
-import { IAuthService } from './authService';
+import { AuthenticatedRequest, IAuthService } from './authService';
 
 export interface SendOrderEmailInput {
   orderId: string;
@@ -63,9 +63,7 @@ export class NotificationService implements INotificationService {
     private readonly auth: Pick<IAuthService, 'requireAuth' | 'requireAdmin'>,
   ) {
     this.router = Router();
-    this.router.use((_req, res) => {
-      res.status(501).json({ error: 'Notification component is not implemented yet.' });
-    });
+    this.registerRoutes();
   }
 
   sendOrderEmail(input: SendOrderEmailInput): NotificationEmailRecord {
@@ -132,5 +130,16 @@ export class NotificationService implements INotificationService {
       params,
     );
     return rows.map(mapNotification);
+  }
+
+  private registerRoutes(): void {
+    // Strictly authenticated & scoped to the signed-in user's own email (applies to admins too)
+    this.router.get('/messages', this.auth.requireAuth, (req: AuthenticatedRequest, res: Response) => {
+      const eventType = typeof req.query.eventType === 'string' ? req.query.eventType : undefined;
+      const search = typeof req.query.search === 'string' ? req.query.search : undefined;
+      const messages = this.listEmailsForRecipient(req.user!.email, { eventType, search });
+      const unreadCount = messages.filter((m) => !m.isRead).length;
+      res.json({ messages, unreadCount });
+    });
   }
 }
