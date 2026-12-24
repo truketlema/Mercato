@@ -141,5 +141,30 @@ export class NotificationService implements INotificationService {
       const unreadCount = messages.filter((m) => !m.isRead).length;
       res.json({ messages, unreadCount });
     });
+
+    this.router.patch(
+      '/messages/:id/read',
+      this.auth.requireAuth,
+      (req: AuthenticatedRequest, res: Response) => {
+        const id = String(req.params.id);
+        const row = this.db.get<{ recipient_email: string }>(
+          'SELECT recipient_email FROM notifications WHERE id = ?',
+          [id],
+        );
+        if (!row) {
+          res.status(404).json({ error: 'Email message not found.' });
+          return;
+        }
+        if (row.recipient_email.toLowerCase() !== req.user!.email.toLowerCase()) {
+          res.status(403).json({ error: 'You cannot access another user’s email.' });
+          return;
+        }
+        this.db.run(
+          'UPDATE notifications SET is_read = 1 WHERE id = ? AND LOWER(recipient_email) = LOWER(?)',
+          [id, req.user!.email],
+        );
+        res.json({ ok: true, id });
+      },
+    );
   }
 }
