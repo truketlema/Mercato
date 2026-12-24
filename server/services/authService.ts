@@ -62,6 +62,23 @@ export const DEFAULT_ADMIN_EMAIL = 'admin@mercato.local';
 
 const SCRYPT_KEY_LENGTH = 64;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const FALLBACK_JWT_SECRET = crypto.randomBytes(32).toString('hex');
+
+export function getJwtSecret(): string {
+  return process.env.JWT_SECRET?.trim() || FALLBACK_JWT_SECRET;
+}
+
+function base64UrlEncode(value: string | Buffer): string {
+  return Buffer.from(value).toString('base64url');
+}
+
+function base64UrlDecode(value: string): string {
+  return Buffer.from(value, 'base64url').toString('utf8');
+}
+
+function signHmacSha256(data: string, secret: string): string {
+  return crypto.createHmac('sha256', secret).update(data).digest('base64url');
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -260,7 +277,10 @@ export class AuthService implements IAuthService {
       return;
     }
 
-    res.status(201).json({ user: outcome.user });
+    res.status(201).json({
+      user: outcome.user,
+      token: this.signToken(outcome.user),
+    } satisfies AuthSessionResponse);
   }
 
   private handleLogin(req: Request, res: Response): void {
@@ -296,7 +316,10 @@ export class AuthService implements IAuthService {
         return;
       }
 
-      res.json({ user: toUserRecord(row) });
+      res.json({
+        user: toUserRecord(row),
+        token: this.signToken(toUserRecord(row)),
+      } satisfies AuthSessionResponse);
       return;
     }
 
@@ -335,7 +358,10 @@ export class AuthService implements IAuthService {
       });
 
       if (adminUser) {
-        res.json({ user: adminUser });
+        res.json({
+          user: adminUser,
+          token: this.signToken(adminUser),
+        } satisfies AuthSessionResponse);
         return;
       }
     }
@@ -375,8 +401,62 @@ export class AuthService implements IAuthService {
     this.router.get('/me', this.requireAuth, notImplemented);
   }
 
-  verifyToken(_token: string): UserRecord | null {
-    return null;
+  signToken(user: UserRecord, ttlSeconds = TOKEN_TTL_SECONDS): string {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const payload: AuthTokenPayload = {
+      sub: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      iat: nowSeconds,
+      exp: nowSeconds + ttlSeconds,
+    };
+    const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+    const signingInput = `${header}.${encodedPayload}`;
+    const signature = signHmacSha256(signingInput, getJwtSecret());
+    return `${signingInput}.${signature}`;
+  }
+
+  verifyToken(token: string): UserRecord | null {
+    if (!token || typeof token !== 'string') return null;
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [encodedHeader, encodedPayload, signature] = parts;
+    if (!encodedHeader || !encodedPayload || !signature) return null;
+
+    let header: { alg?: unknown; typ?: unknown };
+    let payload: Partial<AuthTokenPayload>;
+    try {
+      header = JSON.parse(base64UrlDecode(encodedHeader)) as { alg?: unknown; typ?: unknown };
+      payload = JSON.parse(base64UrlDecode(encodedPayload)) as Partial<AuthTokenPayload>;
+    } catch {
+      return null;
+    }
+
+    if (header.alg !== 'HS256' || header.typ !== 'JWT') return null;
+
+    const expectedSignature = signHmacSha256(`${encodedHeader}.${encodedPayload}`, getJwtSecret());
+    if (!timingSafeStringEqual(signature, expectedSignature)) return null;
+
+    if (
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.exp !== 'number' ||
+      typeof payload.iat !== 'number' ||
+      (payload.role !== 'customer' && payload.role !== 'admin')
+    ) {
+      return null;
+    }
+
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (payload.exp <= nowSeconds) return null;
+
+    const row = this.db.get<Pick<UserRow, 'id' | 'email' | 'full_name' | 'role' | 'created_at'>>(
+      'SELECT id, email, full_name, role, created_at FROM users WHERE id = ? LIMIT 1',
+      [payload.sub],
+    );
+    return row ? toUserRecord(row) : null;
   }
 
   requireAuth = (req: AuthenticatedRequest, res: Response, _next: NextFunction): void => {
