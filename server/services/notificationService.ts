@@ -166,5 +166,17 @@ export class NotificationService implements INotificationService {
         res.json({ ok: true, id });
       },
     );
+
+    this.router.post(
+      '/messages/mark-all-read',
+      this.auth.requireAuth,
+      (req: AuthenticatedRequest, res: Response) => {
+        this.db.run(
+          'UPDATE notifications SET is_read = 1 WHERE LOWER(recipient_email) = LOWER(?)',
+          [req.user!.email],
+        );
+        res.json({ ok: true });
+      },
+    );
   }
 }
