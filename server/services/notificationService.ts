@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Response, Router } from 'express';
 import { SqliteStore } from '../db';
+import { requireInternalKey } from '../internalAuth';
 import { NotificationEmailRecord } from '../types';
 import { AuthenticatedRequest, IAuthService } from './authService';
 
@@ -178,5 +179,24 @@ export class NotificationService implements INotificationService {
         res.json({ ok: true });
       },
     );
+
+    // Private internal endpoint for container-to-container email delivery
+    this.router.post('/internal/send', requireInternalKey, (req, res: Response) => {
+      const body = req.body as Partial<SendOrderEmailInput>;
+      if (!body.orderId || !body.orderNumber || !body.recipientEmail || !body.subject || !body.bodyText) {
+        res.status(400).json({ error: 'Missing required email fields.' });
+        return;
+      }
+      const created = this.sendOrderEmail({
+        orderId: String(body.orderId),
+        orderNumber: String(body.orderNumber),
+        recipientEmail: String(body.recipientEmail),
+        recipientName: String(body.recipientName || body.recipientEmail),
+        eventType: (body.eventType || 'ORDER_CONFIRMED') as NotificationEmailRecord['eventType'],
+        subject: String(body.subject),
+        bodyText: String(body.bodyText),
+      });
+      res.status(201).json({ email: created });
+    });
   }
 }
