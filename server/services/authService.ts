@@ -135,6 +135,14 @@ function readStringField(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || typeof header !== 'string') return null;
+  if (!header.startsWith('Bearer ')) return null;
+  const token = header.slice('Bearer '.length).trim();
+  return token || null;
+}
+
 export class AuthService implements IAuthService {
   readonly router: Router;
 
@@ -376,16 +384,6 @@ export class AuthService implements IAuthService {
   }
 
   private registerRoutes(): void {
-    const notImplemented = (req: Request, res: Response): void => {
-      res.status(501).json({
-        error: localizedError(
-          req,
-          'Auth component is not implemented yet.',
-          'የማረጋገጫ አገልግሎቱ ገና አልተተገበረም።',
-        ),
-      });
-    };
-
     this.router.get('/bootstrap-status', (_req: Request, res: Response) => {
       res.json(this.getBootstrapStatus());
     });
@@ -398,7 +396,9 @@ export class AuthService implements IAuthService {
     this.router.post('/login', (req: Request, res: Response) => {
       this.handleLogin(req, res);
     });
-    this.router.get('/me', this.requireAuth, notImplemented);
+    this.router.get('/me', this.requireAuth, (req: AuthenticatedRequest, res: Response) => {
+      res.json({ user: req.user });
+    });
   }
 
   signToken(user: UserRecord, ttlSeconds = TOKEN_TTL_SECONDS): string {
@@ -459,23 +459,48 @@ export class AuthService implements IAuthService {
     return row ? toUserRecord(row) : null;
   }
 
-  requireAuth = (req: AuthenticatedRequest, res: Response, _next: NextFunction): void => {
-    res.status(501).json({
-      error: localizedError(
-        req,
-        'Auth component is not implemented yet.',
-        'የማረጋገጫ አገልግሎቱ ገና አልተተገበረም።',
-      ),
-    });
+  requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({
+        error: localizedError(
+          req,
+          'Authentication required. Please sign in.',
+          'መግባት ያስፈልጋል። እባክዎ ይግቡ።',
+        ),
+      });
+      return;
+    }
+
+    const user = this.verifyToken(token);
+    if (!user) {
+      res.status(401).json({
+        error: localizedError(
+          req,
+          'Invalid or expired session token. Please sign in again.',
+          'የመግቢያ ቶከኑ ልክ አይደለም ወይም ጊዜው አልፏል። እባክዎ እንደገና ይግቡ።',
+        ),
+      });
+      return;
+    }
+
+    req.user = user;
+    next();
   };
 
-  requireAdmin = (req: AuthenticatedRequest, res: Response, _next: NextFunction): void => {
-    res.status(501).json({
-      error: localizedError(
-        req,
-        'Auth component is not implemented yet.',
-        'የማረጋገጫ አገልግሎቱ ገና አልተተገበረም።',
-      ),
+  requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    this.requireAuth(req, res, () => {
+      if (!req.user || req.user.role !== 'admin') {
+        res.status(403).json({
+          error: localizedError(
+            req,
+            'Administrator access required.',
+            'የአስተዳዳሪ ፈቃድ ያስፈልጋል።',
+          ),
+        });
+        return;
+      }
+      next();
     });
   };
 }
