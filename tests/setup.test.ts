@@ -37,6 +37,8 @@ describe('Mercato initial project setup', () => {
 
   it('stores order emails in a private inbox and supports read actions', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mercato-notifications-'));
+    const previousKey = process.env.INTERNAL_SERVICE_KEY;
+    process.env.INTERNAL_SERVICE_KEY = 'test-notification-key';
     const db = new SqliteStore(path.join(tmpDir, 'notifications.sqlite'));
     await db.init();
 
@@ -120,10 +122,35 @@ describe('Mercato initial project setup', () => {
         headers: { 'x-test-user': 'bob@example.com' },
       });
       assert.equal(markAllRead.status, 200);
+
+      const internalDenied = await fetch(`${baseUrl}/internal/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: 'order-3' }),
+      });
+      assert.equal(internalDenied.status, 403);
+
+      const internalSend = await fetch(`${baseUrl}/internal/send`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-internal-service-key': 'test-notification-key',
+        },
+        body: JSON.stringify({
+          orderId: 'order-3',
+          orderNumber: 'MKT-1003',
+          recipientEmail: 'alice@example.com',
+          subject: 'Order MKT-1003 confirmed',
+          bodyText: 'Your order is confirmed.',
+        }),
+      });
+      assert.equal(internalSend.status, 201);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
+      if (previousKey === undefined) delete process.env.INTERNAL_SERVICE_KEY;
+      else process.env.INTERNAL_SERVICE_KEY = previousKey;
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
