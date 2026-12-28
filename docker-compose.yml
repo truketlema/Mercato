@@ -1,0 +1,188 @@
+services:
+  auth:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.auth
+    image: mercato-auth:latest
+    environment:
+      PORT: "8001"
+      SQLITE_PATH: /data/mercato.sqlite
+      JWT_SECRET: ${JWT_SECRET:-dev-local-jwt-secret-change-me}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-local-internal-key-change-me}
+      ADMIN_PASSCODE: ${ADMIN_PASSCODE:-}
+    volumes:
+      - mercato_data:/data
+    networks:
+      - mercato_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  catalogue:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.catalogue
+    image: mercato-catalogue:latest
+    environment:
+      PORT: "8002"
+      SQLITE_PATH: /data/mercato.sqlite
+      AUTH_SERVICE_URL: http://auth:8001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-local-internal-key-change-me}
+    volumes:
+      - mercato_data:/data
+    depends_on:
+      auth:
+        condition: service_healthy
+    networks:
+      - mercato_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8002/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  payment:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.payment
+    image: mercato-payment:latest
+    environment:
+      PORT: "8004"
+      SQLITE_PATH: /data/mercato.sqlite
+      AUTH_SERVICE_URL: http://auth:8001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-local-internal-key-change-me}
+    volumes:
+      - mercato_data:/data
+    depends_on:
+      auth:
+        condition: service_healthy
+    networks:
+      - mercato_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8004/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  notification:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.notification
+    image: mercato-notification:latest
+    environment:
+      PORT: "8005"
+      SQLITE_PATH: /data/mercato.sqlite
+      AUTH_SERVICE_URL: http://auth:8001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-local-internal-key-change-me}
+    volumes:
+      - mercato_data:/data
+    depends_on:
+      auth:
+        condition: service_healthy
+    networks:
+      - mercato_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8005/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  order:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.order
+    image: mercato-order:latest
+    environment:
+      PORT: "8003"
+      SQLITE_PATH: /data/mercato.sqlite
+      AUTH_SERVICE_URL: http://auth:8001
+      CATALOGUE_SERVICE_URL: http://catalogue:8002
+      PAYMENT_SERVICE_URL: http://payment:8004
+      NOTIFICATION_SERVICE_URL: http://notification:8005
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-local-internal-key-change-me}
+    volumes:
+      - mercato_data:/data
+    depends_on:
+      auth:
+        condition: service_healthy
+      catalogue:
+        condition: service_healthy
+      payment:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
+    networks:
+      - mercato_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8003/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  report:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.report
+    image: mercato-report:latest
+    environment:
+      PORT: "8006"
+      AUTH_SERVICE_URL: http://auth:8001
+      ORDER_SERVICE_URL: http://order:8003
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-local-internal-key-change-me}
+    depends_on:
+      auth:
+        condition: service_healthy
+      order:
+        condition: service_healthy
+    networks:
+      - mercato_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8006/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    image: mercato-web:latest
+    ports:
+      - "3000:3000"
+    depends_on:
+      auth:
+        condition: service_healthy
+      catalogue:
+        condition: service_healthy
+      order:
+        condition: service_healthy
+      payment:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
+      report:
+        condition: service_healthy
+    networks:
+      - mercato_net
+    restart: unless-stopped
+
+volumes:
+  mercato_data:
+
+networks:
+  mercato_net:
+    driver: bridge

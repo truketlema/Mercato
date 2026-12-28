@@ -1,0 +1,21 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mercato Component-Based E-Commerce API",
+    "version": "0.1.0",
+    "description": "Initial OpenAPI 3.1 baseline for SWEG5107 P2. Component owners extend the paths for Auth, Catalogue, Order, Payment, Notification, and Report."
+  },
+  "servers": [{ "url": "/api", "description": "Nginx gateway / composition root" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Gateway or composition-root health check",
+        "responses": {
+          "200": {
+            "description": "Service is reachable"
+          }
+        }
+      }
+    }
+  }
+}

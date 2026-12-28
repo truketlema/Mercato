@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-service
+server.js
+data/*.bak
+data/*.lock
+data/*.tmp
+.git
+.env
+.aistudio
+public/assets/aistudio
+tests
+docs
+*.log
