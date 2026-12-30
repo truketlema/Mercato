@@ -4,6 +4,11 @@ Merkato (መርካቶ) is a component-based Addis Ababa market shop built for **
 
 The storefront defaults to **Amharic**, with an English switch. The catalogue uses Ethiopian goods and bilingual product fields. All prices, orders, reports (JSON, PDF, Excel), and email notifications use **Ethiopian Birr (ETB)** and **15% VAT**, with **sandbox/mock payment providers only** (no real money or real personal data).
 
+## Live
+
+- Storefront (Vercel): [https://mercato1.vercel.app/](https://mercato1.vercel.app/)
+- Full shop and API (Render): [https://mercato-92yj.onrender.com/](https://mercato-92yj.onrender.com/)
+
 ## Architecture & Documentation
 
 The architecture overview, UML component diagram, and OpenAPI 3.1 contract live in `/docs/` (not inside the storefront website):
@@ -90,7 +95,7 @@ This uses the single-process app (`npm start`), not Docker Compose. The 7 Compos
 1. Push this repository to GitHub (`main` includes `render.yaml`).
 2. In the [Render Dashboard](https://dashboard.render.com/), click **New > Blueprint**.
 3. Connect `truketlema/Mercato` and deploy the Blueprint.
-4. Open the `*.onrender.com` URL Render prints.
+4. Open the live Render shop: [https://mercato-92yj.onrender.com/](https://mercato-92yj.onrender.com/).
 
 The Blueprint builds with `npm ci --include=dev && npm run build` and starts with `npm start`. It sets `NODE_ENV=production` and generates `JWT_SECRET` and `INTERNAL_SERVICE_KEY`.
 
@@ -103,6 +108,7 @@ Vercel serves the React `dist` files only. `vercel.json` rewrites `/api/*` to th
 1. Deploy the Render service first (Option 3) and confirm `https://mercato-92yj.onrender.com/api/health` returns `ok`.
 2. In the [Vercel Dashboard](https://vercel.com/new), import `truketlema/Mercato`.
 3. Leave the project defaults from `vercel.json` (Vite, `npm install`, `npx vite build`, output `dist`) and deploy.
+4. Open the live Vercel storefront: [https://mercato1.vercel.app/](https://mercato1.vercel.app/).
 
 No environment variables are required on Vercel. The Render service must stay awake during the demo; a sleeping free instance makes the first API call slow or fail until it wakes.
 
