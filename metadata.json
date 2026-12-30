@@ -1,0 +1,6 @@
+{
+  "name": "Merkato — Addis Ababa Market Shop",
+  "description": "Merkato is a component-based Addis Ababa market shop with Amharic and English, Ethiopian catalogue goods, ETB prices, 15% VAT, Chapa/CBE Birr/Telebirr sandbox checkout, private order emails, and PDF/Excel sales reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

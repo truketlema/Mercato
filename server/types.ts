@@ -1,3 +1,5 @@
+import { ProductCategory } from './catalogueMeta';
+
 export type UserRole = 'customer' | 'admin';
 
 export interface UserRecord {
@@ -11,17 +13,27 @@ export interface UserRecord {
 export interface ProductRecord {
   id: string;
   sku: string;
+  nameEn: string;
+  nameAm: string;
   name: string;
+  brandEn: string;
+  brandAm: string;
   brand: string;
-  category: 'Audio' | 'Workspace' | 'Kitchen' | 'Wearables' | 'Accessories';
+  category: ProductCategory;
   price: number;
   compareAtPrice: number | null;
   stock: number;
   rating: number;
   reviewCount: number;
   artworkKey: string;
+  summaryEn: string;
+  summaryAm: string;
   summary: string;
+  descriptionEn: string;
+  descriptionAm: string;
   description: string;
+  specsEn: Record<string, string>;
+  specsAm: Record<string, string>;
   specs: Record<string, string>;
   featured: boolean;
   deliveryDays: number;
@@ -75,6 +87,7 @@ export interface OrderItemRecord {
   productId: string;
   sku: string;
   productName: string;
+  productNameAm: string;
   category: string;
   artworkKey: string;
   unitPrice: number;
@@ -91,6 +104,7 @@ export interface OrderRecord {
   shippingAddress: string;
   shippingCity: string;
   shippingPhone: string;
+  locale: 'en' | 'am';
   status: OrderStatus;
   subtotal: number;
   shippingFee: number;

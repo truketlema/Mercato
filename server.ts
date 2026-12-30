@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { SqliteStore } from './server/db';
+import { localizedError } from './server/locale';
 import { buildOpenApiSpec } from './server/openapi';
 import { AuthService } from './server/services/authService';
 import { CatalogueService } from './server/services/catalogueService';
@@ -17,6 +18,7 @@ async function bootstrap() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
 
+  // Composition Root: initialize shared SQLite persistence & wire independent components
   const db = new SqliteStore();
   await db.init();
 
@@ -33,10 +35,10 @@ async function bootstrap() {
   );
   const reportService = new ReportService(authService, orderService);
 
+  // Mount component routers behind clear API boundaries
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
-      setup: true,
       components: [
         'auth-service',
         'catalogue-service',
@@ -58,9 +60,23 @@ async function bootstrap() {
   app.use('/api/orders', orderService.router);
   app.use('/api/reports', reportService.router);
 
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'API endpoint not found.' });
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: localizedError(req, 'API endpoint not found.', 'የኤፒአይ መንገዱ አልተገኘም።') });
   });
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      console.error('Unhandled API error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: localizedError(req, 'Internal server error.', 'የውስጥ አገልጋይ ስህተት ተፈጥሯል።') });
+      }
+    },
+  );
 
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {

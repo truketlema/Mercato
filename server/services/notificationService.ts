@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Response, Router } from 'express';
 import { SqliteStore } from '../db';
 import { requireInternalKey } from '../internalAuth';
+import { localizedError } from '../locale';
 import { NotificationEmailRecord } from '../types';
 import { AuthenticatedRequest, IAuthService } from './authService';
 
@@ -153,11 +154,13 @@ export class NotificationService implements INotificationService {
           [id],
         );
         if (!row) {
-          res.status(404).json({ error: 'Email message not found.' });
+          res.status(404).json({ error: localizedError(req, 'Email message not found.', 'የኢሜይል መልዕክቱ አልተገኘም።') });
           return;
         }
         if (row.recipient_email.toLowerCase() !== req.user!.email.toLowerCase()) {
-          res.status(403).json({ error: 'You cannot access another user’s email.' });
+          res.status(403).json({
+            error: localizedError(req, 'You cannot access another user’s email.', 'የሌላ ሰውን ኢሜይል ማየት አይችሉም።'),
+          });
           return;
         }
         this.db.run(
@@ -184,7 +187,9 @@ export class NotificationService implements INotificationService {
     this.router.post('/internal/send', requireInternalKey, (req, res: Response) => {
       const body = req.body as Partial<SendOrderEmailInput>;
       if (!body.orderId || !body.orderNumber || !body.recipientEmail || !body.subject || !body.bodyText) {
-        res.status(400).json({ error: 'Missing required email fields.' });
+        res.status(400).json({
+          error: localizedError(req, 'Missing required email fields.', 'አስፈላጊ የኢሜይል መረጃዎች ጎድለዋል።'),
+        });
         return;
       }
       const created = this.sendOrderEmail({

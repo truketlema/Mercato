@@ -1,4 +1,5 @@
 import express, { Express } from 'express';
+import { localizedError } from '../locale';
 
 export function createServiceApp(serviceName: string): Express {
   const app = express();
@@ -18,20 +19,32 @@ export function requireEnvUrl(name: string, fallback: string): string {
 }
 
 export function startServiceApp(app: Express, serviceName: string, defaultPort: number): void {
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: `${serviceName}: API endpoint not found.` });
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: localizedError(
+        req,
+        `${serviceName}: API endpoint not found.`,
+        `${serviceName}: የኤፒአይ መንገዱ አልተገኘም።`,
+      ),
+    });
   });
 
   app.use(
     (
       err: unknown,
-      _req: express.Request,
+      req: express.Request,
       res: express.Response,
       _next: express.NextFunction,
     ) => {
       console.error(`[${serviceName}] unhandled route error:`, err);
       if (!res.headersSent) {
-        res.status(500).json({ error: `${serviceName}: Internal server error.` });
+        res.status(500).json({
+          error: localizedError(
+            req,
+            `${serviceName}: Internal server error.`,
+            `${serviceName}: የውስጥ አገልጋይ ስህተት ተፈጥሯል።`,
+          ),
+        });
       }
     },
   );

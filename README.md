@@ -1,90 +1,110 @@
 # Mercato — Component-Based E-Commerce Platform (SWEG5107 · P2)
 
-Mercato is a component-based online shop for **Addis Ababa Science and Technology University (AASTU)** — **Software Component Design (SWEG5107), Project P2: E-Commerce Platform**.
+Merkato (መርካቶ) is a component-based Addis Ababa market shop built for **Addis Ababa Science and Technology University (AASTU)** — **Software Component Design (SWEG5107), Project P2: E-Commerce Platform**.
 
-This repository currently contains the **initial project setup**: shared tooling, Docker packaging, CI, and component stubs. Each member implements their owned component on a feature branch and merges through a reviewed pull request.
+The storefront defaults to **Amharic**, with an English switch. The catalogue uses Ethiopian goods and bilingual product fields. All prices, orders, reports (JSON, PDF, Excel), and email notifications use **Ethiopian Birr (ETB)** and **15% VAT**, with **sandbox/mock payment providers only** (no real money or real personal data).
 
-All prices and sandbox payments use **Ethiopian Birr (ETB)**. No real money or real personal data is used.
+## Architecture & Documentation
 
-## Team and component ownership
+The architecture overview, UML component diagram, and OpenAPI 3.1 contract live in `/docs/` (not inside the storefront website):
 
-| Member | Owned component(s) |
-| --- | --- |
-| Rediet | Auth Service |
-| Yadiel | Catalogue Service |
-| Salim | Notification Service |
-| Truket | Web App and Payment Adapter |
-| Ruhama | Order Service and Report Service |
+- [`docs/architecture.md`](docs/architecture.md) — 7 components, provided & required interfaces, composition, reuse evaluation, inbox privacy, and SQLite shared-volume limitation
+- [`docs/uml-component-diagram.svg`](docs/uml-component-diagram.svg) — UML ball-and-socket component diagram
+- [`docs/openapi-3.1.json`](docs/openapi-3.1.json) — OpenAPI 3.1 REST contract (also served live at `GET /api/openapi.json`)
 
-Each member owns at least one component, contributes code from their own GitHub account, and documents that component's provided and required interfaces.
+## Components & Containers
 
-## Components
-
-| Service | Container | Port | Owner |
+| Service | Container Image | Port (internal) | Responsibility |
 | --- | --- | --- | --- |
-| `web` | `mercato-web` | `3000` (published) | Truket |
-| `auth` | `mercato-auth` | `8001` | Rediet |
-| `catalogue` | `mercato-catalogue` | `8002` | Yadiel |
-| `order` | `mercato-order` | `8003` | Ruhama |
-| `payment` | `mercato-payment` | `8004` | Truket |
-| `notification` | `mercato-notification` | `8005` | Salim |
-| `report` | `mercato-report` | `8006` | Ruhama |
+| `web` | `mercato-web` (`docker/Dockerfile.web`) | `3000` (published) | Nginx serving the React SPA and proxying `/api/*` while blocking `/api/*/internal` |
+| `auth` | `mercato-auth` (`docker/Dockerfile.auth`) | `8001` | Registration, sign-in, JWT verification, customer/admin roles, OpenAPI spec |
+| `catalogue` | `mercato-catalogue` (`docker/Dockerfile.catalogue`) | `8002` | Product catalogue, search/filters, stock reservation, admin CRUD |
+| `order` | `mercato-order` (`docker/Dockerfile.order`) | `8003` | Shopping cart, checkout orchestration, order lifecycle & status tracking |
+| `payment` | `mercato-payment` (`docker/Dockerfile.payment`) | `8004` | Sandbox ETB payment adapter (`sandbox_card`, `chapa_sandbox`, `cbe_sandbox`, `telebirr_sandbox`, `stripe_test`) |
+| `notification` | `mercato-notification` (`docker/Dockerfile.notification`) | `8005` | Authenticated per-user order email inbox (every signed-in user sees only their own emails) |
+| `report` | `mercato-report` (`docker/Dockerfile.report`) | `8006` | Filtered sales report with PDF and Excel (`.xlsx`) exports (stateless HTTP client) |
 
-## Clone and local setup
+In Docker Compose, services communicate over the internal Docker bridge network (`mercato_net`) using HTTP and a shared `x-internal-service-key` header. Only the `web` Nginx gateway exposes port `3000` to the host.
+
+## Option 1: Run with Docker Compose (Recommended)
+
+### Prerequisites
+- Docker Engine / Docker Desktop with Compose v2 (`docker compose`)
+
+### Setup & Start
+
+1. Copy `.env.example` to `.env` (optional for local demo; required for custom secrets):
+   ```bash
+   cp .env.example .env
+   ```
+   Optionally uncomment and set `JWT_SECRET`, `INTERNAL_SERVICE_KEY`, and `ADMIN_PASSCODE`.
+   Leave `ADMIN_PASSCODE` empty to use the one-time **Claim Admin Account** form in the Sign In modal on first launch.
+
+2. Build and start all 7 containers:
+   ```bash
+   docker compose up --build
+   ```
+
+3. Open the app in your browser:
+   - Storefront: `http://localhost:3000`
+   - Gateway health check: `http://localhost:3000/api/health`
+   - OpenAPI spec: `http://localhost:3000/api/openapi.json`
+
+4. Stop the system:
+   ```bash
+   docker compose down
+   ```
+   (Add `-v` only if you want to wipe the `mercato_data` SQLite volume.)
+
+### What You Should See When Starting with Docker
+- Docker builds 7 images (`mercato-auth`, `mercato-catalogue`, `mercato-payment`, `mercato-notification`, `mercato-order`, `mercato-report`, `mercato-web`).
+- Services start in dependency order: `auth` becomes healthy first, then `catalogue`/`payment`/`notification`, then `order`, then `report`, then `web`.
+- Each service logs `[<service-name>] listening on port <port>`.
+- `GET http://localhost:3000/api/health` returns `{"status":"ok","gateway":"nginx",...}`.
+- `GET http://localhost:3000/api/notifications/messages` without a Bearer token returns `401`.
+- `GET http://localhost:3000/api/catalogue/internal/stock/check` returns `403` (blocked by Nginx).
+
+## Option 2: Run Locally Without Docker
+
+Requires Node.js 20+.
 
 ```bash
-git clone https://github.com/truketlema/Mercato.git
-cd Mercato
-cp .env.example .env
 npm install
-```
-
-Run the composition root in development:
-
-```bash
 npm run dev
 ```
 
-If port `3000` is already in use:
+This runs `tsx server.ts`, mounting all 6 component routers in-process alongside the Vite dev server on `http://localhost:3000`.
 
+For a production single-process build:
 ```bash
-PORT=3002 npm run dev
+npm run build
+npm start
 ```
 
-Run tests and type checks:
+## Automated Tests
 
+Run unit & integration tests (uses a temporary SQLite database):
 ```bash
 npm test
-npm run lint
 ```
 
-## Docker Compose
+## Email Inbox Privacy
 
-```bash
-cp .env.example .env
-docker compose up --build
-```
+- Signed-out visitors cannot open the inbox or access any `/api/notifications/*` endpoint (`401 Unauthorized`).
+- Every signed-in user (**customer or admin**) can open the in-app **Email Inbox**.
+- The server strictly filters emails by the signed-in user's own email address (`LOWER(recipient_email) = LOWER(?)`). Even admins cannot view another user's emails.
 
-Only the `web` gateway should publish a host port. Private `/api/*/internal` routes are blocked by Nginx.
+## Sandbox Payment Providers (ETB)
 
-## Git workflow
+All payments run in mock/sandbox mode in **Ethiopian Birr (ETB)** — no real money is ever charged:
+- `sandbox_card` — Merkato Card (Sandbox ETB)
+- `chapa_sandbox` — Chapa (Sandbox ETB)
+- `cbe_sandbox` — CBE Birr (Sandbox ETB)
+- `telebirr_sandbox` — Telebirr (Sandbox ETB)
+- `stripe_test` — Stripe Test Mode (Sandbox ETB)
 
-1. Keep `main` as the shared baseline.
-2. Create one feature branch per component, for example `feature/auth-service`.
-3. Commit from the member who owns that component.
-4. Open a pull request and request review from another member.
-5. Merge only after review. GitHub Actions runs lint, tests, build, and Docker image builds.
+## Shared SQLite Volume Limitation (Important for Viva)
 
-## Current setup status
+In Docker Compose, the 5 data-bearing services share a single `mercato.sqlite` file on the named volume `mercato_data`. Because `sql.js` runs in memory and persists snapshots to disk, `server/db.ts` uses an advisory lockfile (`mercato.sqlite.lock`), file-change reloads (`mtimeMs`/`size`), and atomic temp-file renames to avoid `"database is locked"` / lost-write collisions during low-concurrency demos.
 
-The files under `server/services/` and `src/` are **stubs**. Replace a stub only in the pull request for the member who owns that component.
-
-Architecture notes and the OpenAPI contract live in [`docs/`](docs/).
-
-## Storefront (Web App)
-
-- Defaults to **Amharic** (`am`) with an **English** (`en`) language switch stored in `localStorage`.
-- All prices use **Ethiopian Birr (ETB)** with **15% VAT** (`350 ETB` Addis delivery, free over `15,000 ETB`).
-- Product photos are bundled locally under `public/product-images/` (see [`docs/product-image-attributions.md`](docs/product-image-attributions.md)).
-- Includes storefront browsing/filtering, product detail modal, cart drawer, sign-in/register modal, checkout with ETB sandbox providers, orders tracker, private email inbox, and admin console.
-- Run storefront helper tests with `npx tsx --test tests/web.test.ts`.
+**Limitation:** This approach is suitable for academic demonstrations, **not** high-concurrency production workloads. In production, replace the shared SQLite file with PostgreSQL (or a separate database per microservice with event-driven synchronization).

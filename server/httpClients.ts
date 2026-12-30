@@ -7,6 +7,7 @@ import {
   ProductRecord,
   UserRecord,
 } from './types';
+import { localizedError } from './locale';
 import { AuthenticatedRequest, IAuthService } from './services/authService';
 import { ICatalogueService } from './services/catalogueService';
 import { INotificationService, SendOrderEmailInput } from './services/notificationService';
@@ -57,25 +58,41 @@ export class HttpAuthClient implements Pick<IAuthService, 'requireAuth' | 'requi
     this.verify(req)
       .then((result) => {
         if (result.status === 'unavailable') {
-          res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+          res.status(503).json({
+            error: localizedError(
+              req,
+              'Authentication service is temporarily unavailable.',
+              'የማረጋገጫ አገልግሎት ለጊዜው አይገኝም።',
+            ),
+          });
           return;
         }
         if (result.status !== 'ok') {
-          res.status(401).json({ error: 'Authentication required. Please sign in.' });
+          res.status(401).json({
+            error: localizedError(req, 'Authentication required. Please sign in.', 'መግባት ያስፈልጋል። እባክዎ ይግቡ።'),
+          });
           return;
         }
         req.user = result.user;
         next();
       })
       .catch(() => {
-        res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+        res.status(503).json({
+          error: localizedError(
+            req,
+            'Authentication service is temporarily unavailable.',
+            'የማረጋገጫ አገልግሎት ለጊዜው አይገኝም።',
+          ),
+        });
       });
   };
 
   requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
     this.requireAuth(req, res, () => {
       if (!req.user || req.user.role !== 'admin') {
-        res.status(403).json({ error: 'Administrator access required.' });
+        res.status(403).json({
+          error: localizedError(req, 'Administrator access required.', 'የአስተዳዳሪ ፈቃድ ያስፈልጋል።'),
+        });
         return;
       }
       next();
@@ -101,12 +118,13 @@ export class HttpCatalogueClient implements Pick<
 
   async checkAndReserveStock(
     items: Array<{ productId: string; quantity: number }>,
+    locale: 'en' | 'am' = 'am',
   ): Promise<{ ok: boolean; error?: string }> {
     return internalFetch<{ ok: boolean; error?: string }>(
       `${this.baseUrl}/api/catalogue/internal/stock/check`,
       {
         method: 'POST',
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items, locale }),
       },
     );
   }
