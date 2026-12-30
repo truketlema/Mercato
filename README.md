@@ -96,6 +96,16 @@ The Blueprint builds with `npm ci --include=dev && npm run build` and starts wit
 
 On the free plan the service sleeps after 15 minutes idle, and SQLite data is lost when the service restarts. That is enough for a class demo. Attach a paid persistent disk and set `SQLITE_PATH` to a file on that disk if accounts and orders must survive restarts.
 
+## Option 4: Publish the storefront on Vercel
+
+Vercel serves the React `dist` files only. `vercel.json` rewrites `/api/*` to the live Render shop at `https://mercato-92yj.onrender.com`, so the storefront can keep calling same-origin `/api/...`.
+
+1. Deploy the Render service first (Option 3) and confirm `https://mercato-92yj.onrender.com/api/health` returns `ok`.
+2. In the [Vercel Dashboard](https://vercel.com/new), import `truketlema/Mercato`.
+3. Leave the project defaults from `vercel.json` (Vite, `npm install`, `npx vite build`, output `dist`) and deploy.
+
+No environment variables are required on Vercel. The Render service must stay awake during the demo; a sleeping free instance makes the first API call slow or fail until it wakes.
+
 ## Automated Tests
 
 Run unit & integration tests (uses a temporary SQLite database):
