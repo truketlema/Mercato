@@ -81,6 +81,21 @@ npm run build
 npm start
 ```
 
+## Option 3: Host the full shop on Render
+
+Vercel can publish the storefront only. Render runs the Node server, so both the pages and `/api/*` work on one public URL.
+
+This uses the single-process app (`npm start`), not Docker Compose. The 7 Compose services stay the local/component deploy.
+
+1. Push this repository to GitHub (`main` includes `render.yaml`).
+2. In the [Render Dashboard](https://dashboard.render.com/), click **New > Blueprint**.
+3. Connect `truketlema/Mercato` and deploy the Blueprint.
+4. Open the `*.onrender.com` URL Render prints.
+
+The Blueprint builds with `npm ci --include=dev && npm run build` and starts with `npm start`. It sets `NODE_ENV=production` and generates `JWT_SECRET` and `INTERNAL_SERVICE_KEY`.
+
+On the free plan the service sleeps after 15 minutes idle, and SQLite data is lost when the service restarts. That is enough for a class demo. Attach a paid persistent disk and set `SQLITE_PATH` to a file on that disk if accounts and orders must survive restarts.
+
 ## Automated Tests
 
 Run unit & integration tests (uses a temporary SQLite database):
